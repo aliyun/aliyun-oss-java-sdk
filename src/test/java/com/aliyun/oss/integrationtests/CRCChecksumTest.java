@@ -238,7 +238,14 @@ public class CRCChecksumTest extends TestBase {
             Assert.assertNotNull(ossRangeObject.getServerCRC());
             Assert.assertEquals(ossObject.getServerCRC(), ossRangeObject.getServerCRC());
             Assert.assertEquals(ossObject.getRequestId().length(), REQUEST_ID_LEN);
-                        
+
+            // Range GET responses skip the client-side CRC64 computation.
+            InputStream rangeContent = ossRangeObject.getObjectContent();
+            while (rangeContent.read() != -1) {
+            }
+            Assert.assertNull(IOUtils.getCRCValue(rangeContent));
+            rangeContent.close();
+
             ossClient.deleteObject(bucketName, key);
         } catch (Exception e) {
             e.printStackTrace();

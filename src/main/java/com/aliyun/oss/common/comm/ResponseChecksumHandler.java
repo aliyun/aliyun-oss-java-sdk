@@ -23,8 +23,10 @@ import java.io.InputStream;
 import java.util.zip.CheckedInputStream;
 
 import com.aliyun.oss.ClientException;
+import com.aliyun.oss.HttpMethod;
 import com.aliyun.oss.OSSException;
 import com.aliyun.oss.common.utils.CRC64;
+import com.aliyun.oss.internal.OSSHeaders;
 
 public class ResponseChecksumHandler implements ResponseHandler {
 
@@ -32,6 +34,16 @@ public class ResponseChecksumHandler implements ResponseHandler {
     public void handle(ResponseMessage response) throws OSSException, ClientException {
         InputStream originalInputStream = response.getContent();
         if (originalInputStream == null) {
+            return;
+        }
+
+        // Range GET responses do not need the client-side CRC64 to be computed:
+        // their result is never compared (partial-content responses do not carry
+        // a usable whole-object CRC header), so skip the per-byte computation.
+        ServiceClient.Request request = response.getRequest();
+        if (request != null
+                && request.getMethod() == HttpMethod.GET
+                && request.getHeaders().get(OSSHeaders.RANGE) != null) {
             return;
         }
 
