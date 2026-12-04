@@ -47,6 +47,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.CheckedInputStream;
 
 import com.aliyun.oss.InconsistentException;
 import com.aliyun.oss.common.utils.BinaryUtil;
@@ -70,8 +71,18 @@ import com.aliyun.oss.model.SimplifiedObjectMeta;
  */
 public class OSSDownloadOperation {
 
-    protected OSSObject getObjectWrap(GetObjectRequest getObjectRequest){
-        return objectOperation.getObject(getObjectRequest);
+    protected OSSObject getObjectWrap(GetObjectRequest getObjectRequest) {
+        OSSObject ossObject = objectOperation.getObject(getObjectRequest);
+        // Range GET responses skip the client-side CRC in the streaming getObject,
+        // but downloadFile needs per-part CRCs to verify the whole object, so
+        // wrap locally here.
+        if (objectOperation.getInnerClient().getClientConfiguration().isCrcCheckEnabled()) {
+            InputStream content = ossObject.getObjectContent();
+            if (content != null) {
+                ossObject.setObjectContent(new CheckedInputStream(content, new CRC64()));
+            }
+        }
+        return ossObject;
     }
 
     protected Long getInputStreamCRCWrap(InputStream inputStream) {

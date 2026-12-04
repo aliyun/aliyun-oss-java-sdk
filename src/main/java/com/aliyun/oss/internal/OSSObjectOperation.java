@@ -352,9 +352,15 @@ public class OSSObjectOperation extends OSSOperation {
                     publishProgress(getListener(), ProgressEventType.TRANSFER_COMPLETED_EVENT);
                 };
             };
-            CRC64 crc = new CRC64();
-            CheckedInputStream checkedInputstream = new CheckedInputStream(progressInputStream, crc);
-            ossObject.setObjectContent(checkedInputstream);
+            if (isRangeGetRequest(getObjectRequest)) {
+                // Range GET: skip the client-side CRC64 computation.
+                ossObject.setObjectContent(progressInputStream);
+            } else {
+                CRC64 crc = new CRC64();
+                CheckedInputStream checkedInputstream =
+                        new CheckedInputStream(progressInputStream, crc);
+                ossObject.setObjectContent(checkedInputstream);
+            }
         } catch (RuntimeException e) {
             publishProgress(listener, ProgressEventType.TRANSFER_FAILED_EVENT);
             throw e;
@@ -1203,8 +1209,16 @@ public class OSSObjectOperation extends OSSOperation {
         return getInnerClient().getClientConfiguration().isCrcCheckEnabled();
     }
 
+    private static boolean isRangeGetRequest(GetObjectRequest getObjectRequest) {
+        // setRange() only stores the range field; the Range header is added later
+        // when the HTTP request is built. Check both so manually added Range
+        // headers are honored as well.
+        return getObjectRequest.getRange() != null
+                || getObjectRequest.getHeaders().get(OSSHeaders.RANGE) != null;
+    }
+
     private boolean hasRangeInRequest(GetObjectRequest getObjectRequest) {
-        return getObjectRequest.getHeaders().get(OSSHeaders.RANGE) != null;
+        return isRangeGetRequest(getObjectRequest);
     }
 
     private static void populateCopyObjectHeaders(CopyObjectRequest copyObjectRequest, Map<String, String> headers) {

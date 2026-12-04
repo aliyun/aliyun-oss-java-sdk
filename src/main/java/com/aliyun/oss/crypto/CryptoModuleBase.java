@@ -43,6 +43,7 @@ import org.codehaus.jettison.json.JSONObject;
 import com.aliyun.oss.ClientException;
 import com.aliyun.oss.OSSEncryptionClient;
 import com.aliyun.oss.common.utils.BinaryUtil;
+import com.aliyun.oss.common.utils.CRC64;
 import com.aliyun.oss.common.utils.IOUtils;
 import com.aliyun.oss.internal.Mimetypes;
 import com.aliyun.oss.internal.OSSHeaders;
@@ -208,6 +209,19 @@ public abstract class CryptoModuleBase implements CryptoModule {
 
         // Get the object from OSS
         OSSObject retrieved = ossDirect.getObject(req);
+
+        // The streaming getObject skips the CRC64 for Range GETs. For encrypted
+        // range parts (e.g. downloadFile) the client CRC is still consumed by
+        // OSSDownloadOperationEncrypted, so wrap the raw content locally here.
+        // Non-range gets are wrapped by OSSObjectOperation.getObject instead.
+        if (ossDirect.getInnerClientConfiguration().isCrcCheckEnabled()
+                && req.getRange() != null
+                && hasEncryptionInfo(retrieved.getObjectMetadata())) {
+            InputStream rawContent = retrieved.getObjectContent();
+            if (rawContent != null) {
+                retrieved.setObjectContent(new CheckedInputStream(rawContent, new CRC64()));
+            }
+        }
 
         // Recheck range-get
         String contentRange = (String) retrieved.getObjectMetadata().getRawMetadata().get("Content-Range");
